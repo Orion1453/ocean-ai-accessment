@@ -1,0 +1,2 @@
+session_id,tool,model,started_at,ended_at,export_file,purpose,related_commits
+session-0f1339d4-e265-46e8-bc5c-72fccb214d7b,DeepSeek Harness (desktop),deepseek-flash (deepseek-account),2026-12-15T19:53:48.066+08:00,2026-12-15T21:49:36.756+08:00,ai/sessions/session-0f1339d4-e265-46e8-bc5c-72fccb214d7b.jsonl,"Requirements, design, implementation, verification, and documentation for the Certificate Admin Console assessment",0a7f9f1;aab29ba;310d55c;f55b81d;dc914f3
