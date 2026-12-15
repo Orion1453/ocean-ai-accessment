@@ -12,6 +12,9 @@ __pycache__/
 *.sqlite3
 *.db
 
+# Temporary package-manager cache
+.tmp-pip/
+
 # OS / editor files
 .DS_Store
 Thumbs.db

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Certificate Admin Console</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app" v-cloak>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Certificate Admin Console</h1>
+        <p>Multi-tenant training administration</p>
+      </div>
+      <div class="topbar-controls">
+        <label class="actor-picker">
+          <span>Actor</span>
+          <select id="actor-select" v-model="actorToken" @change="onActorChange">
+            <option v-for="actor in actors" :key="actor.token" :value="actor.token">
+              {{ actor.label }}
+            </option>
+          </select>
+        </label>
+        <div class="identity" v-if="me">
+          <strong>{{ me.admin.email }}</strong>
+          <span>{{ me.tenant.name }} · {{ me.tenant.timezone }}</span>
+        </div>
+        <div class="identity muted" v-else-if="meLoading">Loading actor…</div>
+        <div class="identity error-text" v-else-if="meError">{{ meError }}</div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card list-panel">
+        <div class="panel-header">
+          <h2>Certificates</h2>
+          <button class="btn secondary" :disabled="loading" @click="refreshList">
+            {{ loading ? 'Refreshing…' : 'Refresh' }}
+          </button>
+        </div>
+
+        <div class="filters">
+          <div class="field grow">
+            <label for="search">Search learner or serial number</label>
+            <div class="search-row">
+              <input
+                id="search"
+                v-model="search"
+                type="text"
+                placeholder="e.g. Alex or CERT-E-…"
+                @input="onSearchInput"
+                @keyup.enter="applySearch"
+              >
+              <button class="btn secondary" @click="applySearch">Search</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sort">Sort</label>
+            <select id="sort" v-model="sort" @change="onFilterChange">
+              <option value="issue_date">Issue date</option>
+              <option value="learner_name">Learner name</option>
+              <option value="course_title">Course title</option>
+              <option value="serial_number">Serial number</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="order">Order</label>
+            <select id="order" v-model="order" @change="onFilterChange">
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="page-size">Page size</label>
+            <select id="page-size" v-model.number="pageSize" @change="onFilterChange">
+              <option :value="10">10</option>
+              <option :value="20">20</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+          </div>
+          <div class="field export-field">
+            <label>&nbsp;</label>
+            <button class="btn" :disabled="exporting" @click="exportCsv">
+              {{ exporting ? 'Exporting…' : 'Export CSV' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="exportError" class="alert error">{{ exportError }}</div>
+        <div v-if="exportMessage" class="alert success">{{ exportMessage }}</div>
+
+        <div v-if="loading" class="state loading" role="status">
+          Loading certificates…
+        </div>
+        <div v-else-if="listError" class="state error" role="alert">
+          <strong>Unable to load certificates.</strong>
+          <span>{{ listError }}</span>
+          <button class="btn secondary" @click="loadCertificates">Retry</button>
+        </div>
+        <div v-else-if="items.length === 0" class="state empty">
+          No certificates match the current filters.
+        </div>
+        <div v-else class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Serial number</th>
+                <th>Learner</th>
+                <th>Course</th>
+                <th>Issued (local)</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in items" :key="item.id">
+                <td class="mono">{{ item.serial_number }}</td>
+                <td>{{ item.learner_name }}</td>
+                <td>{{ item.course_title }}</td>
+                <td>{{ item.issued_at_local }}</td>
+                <td>
+                  <span class="status-badge" :class="item.status">{{ item.status }}</span>
+                </td>
+                <td class="actions">
+                  <button class="btn small secondary" @click="openDetail(item)">View</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination" v-if="!loading && !listError && total > 0">
+          <button class="btn small secondary" :disabled="page <= 1" @click="goPage(page - 1)">
+            Previous
+          </button>
+          <span>Page {{ page }} of {{ totalPages || 1 }} · {{ total }} certificate(s)</span>
+          <button
+            class="btn small secondary"
+            :disabled="totalPages === 0 || page >= totalPages"
+            @click="goPage(page + 1)"
+          >
+            Next
+          </button>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="card bulk-panel">
+          <h2>Bulk issue certificates</h2>
+          <p class="muted">
+            Issue certificates to all eligible (completed, not yet certified) learners in a course.
+          </p>
+          <div class="field">
+            <label for="bulk-course">Course</label>
+            <select
+              id="bulk-course"
+              v-model.number="selectedCourseId"
+              :disabled="bulkSubmitting || coursesLoading"
+              @change="onCourseChange"
+            >
+              <option value="">Select a course</option>
+              <option v-for="course in courses" :key="course.id" :value="course.id">
+                {{ course.title }}
+              </option>
+            </select>
+          </div>
+          <div v-if="coursesError" class="alert error">
+            {{ coursesError }}
+            <button class="link" @click="loadCourses">Retry</button>
+          </div>
+          <button
+            class="btn primary-block"
+            :disabled="!selectedCourseId || bulkSubmitting || coursesLoading"
+            @click="submitBulkIssue"
+          >
+            {{ bulkSubmitting ? 'Issuing…' : 'Issue certificates' }}
+          </button>
+          <div class="hint" v-if="bulkKey">Idempotency key: <span class="mono">{{ bulkKey }}</span></div>
+          <div v-if="bulkSubmitting" class="alert info" role="status">
+            Operation in progress…
+          </div>
+          <div v-if="bulkMessage" class="alert success">{{ bulkMessage }}</div>
+          <div v-if="bulkError" class="alert error">
+            {{ bulkError }}
+            <span>Retry uses the same idempotency key.</span>
+          </div>
+          <div v-if="bulkResult" class="bulk-result">
+            <h3>Operation #{{ bulkResult.operation_id }}</h3>
+            <div class="summary-row">
+              <span class="pill issued">Issued {{ bulkResult.summary.issued }}</span>
+              <span class="pill skipped">Skipped {{ bulkResult.summary.skipped }}</span>
+              <span class="pill failed">Failed {{ bulkResult.summary.failed }}</span>
+            </div>
+            <div class="table-wrap outcomes-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Learner</th>
+                    <th>Status</th>
+                    <th>Reason</th>
+                    <th>Certificate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="outcome in bulkResult.outcomes" :key="outcome.learner_id">
+                    <td>{{ outcome.learner_name }}</td>
+                    <td>
+                      <span class="status-badge" :class="outcome.status">{{ outcome.status }}</span>
+                    </td>
+                    <td class="mono">{{ outcome.reason || '—' }}</td>
+                    <td class="mono">{{ outcome.serial_number || '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <div
+      v-if="detail || detailLoading || detailError"
+      class="modal-backdrop"
+      @click.self="closeDetail"
+    >
+      <div class="modal card" role="dialog" aria-modal="true" aria-label="Certificate details">
+        <div class="modal-header">
+          <h2>Certificate details</h2>
+          <button class="btn secondary" @click="closeDetail">Close</button>
+        </div>
+        <div v-if="detailLoading" class="state loading" role="status">Loading details…</div>
+        <div v-else-if="detailError" class="state error" role="alert">
+          <strong>Unable to load details.</strong>
+          <span>{{ detailError }}</span>
+          <button class="btn secondary" @click="loadDetail">Retry</button>
+        </div>
+        <div v-else-if="detail" class="detail-grid">
+          <div><span>Serial number</span><strong class="mono">{{ detail.serial_number }}</strong></div>
+          <div><span>Learner</span><strong>{{ detail.learner.name }}</strong></div>
+          <div><span>Course</span><strong>{{ detail.course.title }}</strong></div>
+          <div><span>Issued (local)</span><strong>{{ detail.issued_at_local }}</strong></div>
+          <div><span>Issue date (local)</span><strong>{{ detail.issue_date_local }}</strong></div>
+          <div><span>Issued (UTC)</span><strong>{{ detail.issued_at_utc }}</strong></div>
+          <div>
+            <span>Status</span>
+            <strong class="status-badge" :class="detail.status">{{ detail.status }}</strong>
+          </div>
+          <div v-if="detail.revoked_at_local">
+            <span>Revoked (local)</span><strong>{{ detail.revoked_at_local }}</strong>
+          </div>
+          <div v-if="revokeError" class="alert error full">
+            {{ revokeError }}
+          </div>
+          <div class="modal-actions full">
+            <button
+              v-if="detail.status === 'active'"
+              class="btn danger"
+              :disabled="revoking"
+              @click="revokeDetail"
+            >
+              {{ revoking ? 'Revoking…' : 'Revoke certificate' }}
+            </button>
+            <span v-else class="muted">This certificate has been revoked.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      Flask + SQLite backend · Vue 3 (no-build) frontend
+    </footer>
+  </div>
+
+  <script src="/vendor/vue.global.prod.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
