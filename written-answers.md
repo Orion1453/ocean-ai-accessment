@@ -1,0 +1,4 @@
+1. The release may fail because the update takes place in a rollout way, so there might be some requests arriving the pods that still run the old services. And the column display_name has already been deleted, and that will cause the error. Also, when requests reach new services, the new column may still be empty, so that is an error as well.
+The safe way would be: 1. Update the DB with only add the new column. 2. Publish the new service, and implement the fallback logic. 3. Do the data transfer (copy the value from display_name column to the new full_name column) 4. Delete the old column. 5. Remove the fallback logic in the code.
+
+2. 
