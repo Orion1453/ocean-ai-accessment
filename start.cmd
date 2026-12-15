@@ -17,7 +17,7 @@ if errorlevel 1 (
   "%PY%" -m pip install -r "%~dp0back-end\requirements.txt" || goto :fail
 )
 
-"%PY%" "%~dp0back-end\app.py"
+"%PY%" "%~dp0back-end\app.py" %*
 exit /b %errorlevel%
 
 :fail

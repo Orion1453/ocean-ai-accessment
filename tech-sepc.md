@@ -6,7 +6,7 @@
 
 ## 1. 总体架构
 
-- **后端**：Python 3.12 + Flask，SQLite 文件数据库（默认 `back-end/app.db`，可通过环境变量 `OCEAN_AI_DB_PATH` 覆盖）
+- **后端**：Python 3.12 + Flask，SQLite 文件数据库（默认 `back-end/app.db` 并纳入仓库；可通过 `--db` 或环境变量 `OCEAN_AI_DB_PATH` 覆盖，`--db` 优先）
 - **服务方式**：Waitress 多线程 WSGI（线程数 ≥ 8），保证导出、列表、并发批量请求可同时处理
 - **前端**：Vue 3 全局构建版本（本地 vendored，无构建步骤、无 Node 依赖），静态文件放在 `front-end/`，由 Flask 托管
 - **依赖**：Flask、waitress、tzdata（Windows 下 `zoneinfo` 需要 tzdata 提供 IANA 时区数据）
@@ -495,8 +495,9 @@ Mei Chen,Safety 101,CERT-E-001122334455,2026-01-11
 ### 5.2 100,000 行生成脚本
 
 - 脚本：`back-end/generate_100k.py`，独立手动执行（默认启动不调用）；用虚拟环境 Python 运行
-- 参数：`--tenant East --count 100000`（默认 East、100000），使用与应用相同的数据库（`OCEAN_AI_DB_PATH`）
-- 若数据库不存在/为空，先执行建表与默认 seed，再追加生成数据
+- 参数：`--tenant East --count 100000`（默认 East、100000）；`--db` 指定目标数据库，默认写入独立数据库 `back-end/loadtest.db`（不是 `back-end/app.db`）
+- 若目标数据库不存在/为空，先执行建表与默认 seed，再追加生成数据
+- 应用访问生成数据：`back-end\app.py --db back-end\loadtest.db` 或根目录 `.\start.cmd --db back-end\loadtest.db`；`--db` 优先于 `OCEAN_AI_DB_PATH`
 - 生成数据（East 租户）：
   - 100 门生成课程写入全局 `courses` 表：`Load Course 001` … `Load Course 100`（全局共享，只插入一次，不按租户重复）
   - 1000 个生成学员：姓名均为 `Load Learner`
@@ -505,7 +506,7 @@ Mei Chen,Safety 101,CERT-E-001122334455,2026-01-11
   - 每条生成证书对应一条 `issued` 审计事件（actor 为 alice，operation_id 为空）
   - 排序字段等值行：`learner_name` 全相同；每门 `course_title` 重复 1000 次；`issue_date` 仅 10 个不同值（serial 保持唯一）
 - 重复执行：确保全局生成课程存在（缺失时补齐，已有则复用，不删除、不重复插入）；删除目标租户此前生成的证书/审计/enrollment/生成学员（按课程名前缀 `Load Course `、学员名 `Load Learner`、serial 前缀 `LOAD-` 识别），再重新插入，最终该租户生成证书数保持 100,000，不产生重复；不删除默认 Demo 数据或其他租户数据
-- 保证默认快速启动数据集不变的机制：seed 逻辑与生成脚本完全分离，启动流程不调用生成脚本
+- 保证默认快速启动数据集不变的机制：seed 逻辑与生成脚本完全分离；生成脚本默认写入独立的 `back-end/loadtest.db`，不触碰默认 `back-end/app.db`；启动流程不调用生成脚本
 
 ## 6. 前端技术方案
 

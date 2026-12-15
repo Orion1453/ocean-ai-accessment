@@ -7,10 +7,14 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Local runtime databases
+# Generated / temporary SQLite databases (back-end/app.db is the default app DB kept in the repo)
 *.sqlite
 *.sqlite3
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+!back-end/app.db
 
 # Temporary package-manager cache
 .tmp-pip/

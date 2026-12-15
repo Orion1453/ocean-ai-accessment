@@ -61,13 +61,14 @@ All times: Asia/Shanghai (`+08:00`).
   approved requirements/spec); `dc914f3` (no-build Vue frontend and static
   serving).
 
-## 4. Single-command 100,000-row generator (user request)
+## 4. Single-command 100,000-row generator (user request; database default corrected in §6)
 
 - **Decision:** Add the root wrapper `generate-100k.cmd`, which bootstraps the
   backend virtual environment and forwards optional arguments to
   `back-end/generate_100k.py`. With no arguments it generates tenant `East`,
-  count `100000`, into `back-end/app.db`. The README records the command,
-  options, output, data-replacement behavior, A6 UI checks, and reset steps.
+  count `100000`, into the dedicated `back-end/loadtest.db` (the original
+  default `back-end/app.db` was corrected after user review; see §6). The
+  README records the command, options, output, A6 UI checks, and reset steps.
 - **What happened:** The user asked for the 100,000-row steps to be runnable as
   one command and for the related operating instructions to be in `README.md`.
   The generator's `--tenant` argument now defaults to `East` so the wrapper
@@ -76,8 +77,10 @@ All times: Asia/Shanghai (`+08:00`).
   with its default arguments (before cleanup); both runs reported
   `courses=100, learners=1000, enrollments=100000, certificates=100000,
   audit_events=100000`. The test workspace and default test database were
-  removed after the runs.
-- **Related commit:** `dc914f3` (single-command generator and README updates).
+  removed after the runs. §6 records the final isolated-run and clean-Demo
+  database verification.
+- **Related commit:** `dc914f3` (single-command generator and README updates);
+  the default-database correction is pending the candidate's manual commit.
 
 ## 5. SQLite temp-store failure in verification (user-reported bug)
 
@@ -97,6 +100,38 @@ All times: Asia/Shanghai (`+08:00`).
   The leftover `.test-large-256436a185264dd5bc9554dd367f6485.db` from the
   reported failed run was removed.
 - **Related commit:** `dc914f3` (SQLite temp-store fix and test cleanup).
+
+## 6. Separate load-test database and clean tracked demo app.db (user correction)
+
+- **Decision:** Keep generated bulk data out of `back-end/app.db`.
+  `back-end/generate_100k.py` now defaults to `back-end/loadtest.db` and accepts
+  `--db PATH`; `back-end/app.py` accepts `--db PATH` with precedence `--db` >
+  `OCEAN_AI_DB_PATH` > `back-end/app.db`; `start.cmd` forwards the arguments.
+  `.gitignore` un-ignores `back-end/app.db` so remote clones receive a testable
+  demo database, while generated databases and SQLite sidecars remain ignored.
+  At the user's request, `back-end/app.db` was rebuilt from the clean demo
+  seed.
+- **What happened:** The user reported that (1) generating 100,000 rows wrote
+  into the same database as existing test data, and (2) `back-end/app.db` was
+  ignored and therefore unavailable in the remote repository. The generator
+  default, app CLI, wrapper, ignore rules, README, tech spec, QA cases, and
+  KEY_NOTES were corrected. The old `back-end/app.db` (25,436,160 bytes,
+  containing 100,000 `LOAD-E` generated certificates plus manual test data) was
+  replaced by a fresh `init_db` seed.
+- **Verification:** `.\verify.cmd` passed all 25 tests (`Ran 25 tests in
+  19.904s`, `OK`). A manual `.\generate-100k.cmd --count 5` run created
+  `back-end/loadtest.db` and left `back-end/app.db` SHA256
+  `EB9FA6543C90A1F9547839896E99F1151066D551FEEC7F9F6F59FE2FDD48076E`
+  unchanged; `.\start.cmd --help` exposed `--db`; starting `app.py --db
+  back-end\loadtest.db` while `OCEAN_AI_DB_PATH` pointed at `app.db` returned 5
+  `LOAD-E` certificates from the generated DB. After the clean rebuild,
+  `app.db` passed `PRAGMA integrity_check` with no foreign-key violations and
+  contained tenants=2, admins=2, courses=2, learners=10, enrollments=10,
+  certificates=2, audit_events=2, bulk_operations=0, generated `LOAD-E` rows=0,
+  size 90,112 bytes.
+- **Related commit:** pending the candidate's manual commit/push (no SHA from
+  this AI session yet; automated Git operations were stopped at the user's
+  request).
 
 ## Additional correction recorded during verification
 

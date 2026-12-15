@@ -1,5 +1,9 @@
 """Generate large, repeatable certificate data for a single tenant.
 
+By default the generator writes to the dedicated ``back-end/loadtest.db`` and
+never modifies the default ``back-end/app.db``. Pass ``--db PATH`` to target
+another database.
+
 Usage:
     .\\generate-100k.cmd
     back-end\\.venv\\Scripts\\python.exe back-end\\generate_100k.py --tenant East --count 100000
@@ -10,10 +14,12 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app import connect_db, init_db, iso_utc, local_date_for, tenant_serial_prefix
 
+DEFAULT_DB_PATH = Path(__file__).resolve().parent / "loadtest.db"
 GENERATED_COURSE_COUNT = 100
 GENERATED_LEARNER_NAME = "Load Learner"
 UTC_BASE = datetime(2026, 2, 1, 0, 0, tzinfo=timezone.utc)
@@ -82,7 +88,7 @@ def clean_generated_data(conn, tenant_id: int, serial_like: str) -> None:
 def generate(tenant_name: str, count: int, db_path: str | None = None) -> dict:
     if count <= 0:
         raise ValueError("count must be a positive integer")
-    resolved_db = init_db(db_path)
+    resolved_db = init_db(db_path or str(DEFAULT_DB_PATH))
     conn = connect_db(resolved_db)
     try:
         tenant = conn.execute(
@@ -216,7 +222,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tenant", default="East", help="Tenant name, e.g. East or West (default: East)")
     parser.add_argument("--count", type=int, default=100000, help="Number of generated certificates")
-    parser.add_argument("--db", default=None, help="Optional SQLite DB path (defaults to app.db)")
+    parser.add_argument(
+        "--db",
+        default=None,
+        help="Target SQLite DB path (default: back-end/loadtest.db; app.db is not modified)",
+    )
     args = parser.parse_args(argv)
     try:
         summary = generate(args.tenant, args.count, args.db)

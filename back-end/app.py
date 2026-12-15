@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import io
@@ -854,14 +855,30 @@ def create_app(db_path: str | None = None) -> Flask:
     return app
 
 
-def main() -> None:
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Run the Certificate Admin Console backend."
+    )
+    parser.add_argument(
+        "--db",
+        default=None,
+        help="SQLite database path (default: OCEAN_AI_DB_PATH or back-end/app.db)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "5000"))
     threads = int(os.environ.get("THREADS", "8"))
-    app = create_app()
+    app = create_app(args.db)
     from waitress import serve
 
-    print(f"Certificate Admin Console listening on http://{host}:{port} (threads={threads})")
+    print(
+        f"Certificate Admin Console listening on http://{host}:{port} "
+        f"(threads={threads}, db={app.config['DB_PATH']})"
+    )
     serve(app, host=host, port=port, threads=threads)
 
 

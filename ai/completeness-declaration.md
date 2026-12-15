@@ -13,7 +13,11 @@ session below:
   (saved manually by the candidate after the final AI interaction)
 - Index: `ai/session-index.csv`
 - Decision log: `ai/decision-log.md`
-- Final implementation commit: `dc914f3`
+- Last recorded implementation commit: `dc914f3`
+- Pending manual commit: the generator/database corrections and clean Demo
+  `back-end/app.db` described in §6 of `ai/decision-log.md` are left in the
+  working tree because automated Git operations were stopped at the candidate's
+  request.
 
 The AI stopped automated transcript exports at the candidate's request. The
 candidate saves the final native session log manually; that saved log is the
@@ -54,6 +58,9 @@ this session.
 ## Submission reminders
 
 - Keep all AI instruction files in git.
+- The candidate commits and pushes the pending correction files manually, then
+  may add the resulting SHA to `related_commits` in `ai/session-index.csv` and
+  to the commit references above.
 - Save the final native session transcript under `ai/sessions/`; if the
   exact final-message timing is needed, adjust `ended_at` in `session-index.csv`
   after that save. The final implementation commit SHA is already recorded in

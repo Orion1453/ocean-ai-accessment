@@ -9,7 +9,8 @@
 ### 0.1 环境与数据
 
 - 服务：按后续阶段提供的启动命令启动 Flask 应用；下文以 `http://127.0.0.1:5000` 为基地址（以实际配置为准）
-- 默认数据库：`back-end/app.db`（或 `OCEAN_AI_DB_PATH` 指定路径）
+- 默认数据库：`back-end/app.db`（或 `OCEAN_AI_DB_PATH` / `--db` 指定路径；`--db` 优先）
+- 10 万行生成脚本默认写入独立数据库 `back-end/loadtest.db`；A6 相关用例通过 `.\start.cmd --db back-end\loadtest.db`（或直接给 `back-end/app.py` 传 `--db`）访问该库。生成脚本可用 `--db` 指定其他数据库。
 - **fresh seed**：删除数据库文件后重新启动应用，得到默认 Demo 数据（不含任何 10 万行生成数据）
 - 账号 token（请求头 `X-Actor-Token`）：
   - Alice（East，`alice@east.test`）：`alice-east-token`
@@ -363,7 +364,7 @@
 
 ### GEN-01 默认快速启动数据集
 
-- **Precondition**：删除数据库文件，执行默认启动/初始化流程（不运行生成脚本）。
+- **Precondition**：删除默认数据库 `back-end/app.db`，执行默认启动/初始化流程（不运行生成脚本）。
 - **Steps**：
   1. 检查数据库与管理员的列表/导出。
 - **Expected**：
@@ -372,33 +373,36 @@
 
 ### GEN-02 首次运行 10 万行生成脚本
 
-- **Precondition**：fresh seed（默认数据集已存在）；记录运行前 East 证书数 = 1、West 证书数 = 1 以及 Demo 行。
+- **Precondition**：默认 `back-end/app.db` 为 fresh seed（East 证书数 = 1、West 证书数 = 1）；记录 `app.db` 的校验和及完整计数；确认 `back-end/loadtest.db` 不存在。
 - **Steps**：
-  1. 运行（在项目根目录或 back-end 下，按实际路径调整为可用形式）：
-     `back-end\.venv\Scripts\python.exe back-end\generate_100k.py --tenant East --count 100000`
-  2. 查询全局课程计数、East 学员/enrollment/证书/审计计数及排序字段分布；确认 Demo 行仍存在；确认 West 的学员/enrollment/证书/审计未变化；确认 Bob 的 `GET /api/courses` 也返回新增的全局生成课程。
+  1. 在项目根目录运行默认生成命令：
+     `.\generate-100k.cmd`（等价于 `back-end\.venv\Scripts\python.exe back-end\generate_100k.py --tenant East --count 100000`，默认目标为 `back-end/loadtest.db`）。
+  2. 检查 `back-end/loadtest.db` 已创建，查询该库的全局课程计数、East 学员/enrollment/证书/审计计数及排序字段分布；确认 Demo 行仍存在；确认 West 的学员/enrollment/证书/审计未变化；确认 Bob 的 `GET /api/courses` 也返回新增的全局生成课程（可带 `--db back-end\loadtest.db` 启动应用验证接口）。
+  3. 检查原 `back-end/app.db` 的校验和及完整内容/计数，确认生成过程未修改默认数据库。
 - **Expected**：
-  - 脚本成功退出（退出码 0）。
-  - 全局 `courses` 表新增 100 门生成课程（`Load Course 001` … `Load Course 100`，只插入一次、不按租户重复）；East 生成学员 1000 名（姓名均为 `Load Learner`）、生成 completed enrollment 100,000 条、生成证书 100,000 张（serial 为 `LOAD-E-000001` … `LOAD-E-100000`，唯一）、对应 `issued` 审计 100,000 条（actor 为 Alice）。
+  - 脚本成功退出（退出码 0），输出行包含 `db_path=...\back-end\loadtest.db`。
+  - `back-end/loadtest.db` 的全局 `courses` 表新增 100 门生成课程（`Load Course 001` … `Load Course 100`，只插入一次、不按租户重复）；East 生成学员 1000 名（姓名均为 `Load Learner`）、生成 completed enrollment 100,000 条、生成证书 100,000 张（serial 为 `LOAD-E-000001` … `LOAD-E-100000`，唯一）、对应 `issued` 审计 100,000 条（actor 为 Alice）。
   - 生成证书均为 active，`issued_local_date` 为 East 本地日期；存在等值行：`learner_name` 全部相同、每门课程标题重复 1000 次、所有行仅落在 10 个不同本地日期上。
-  - East 总证书数 = 100,001（默认 1 + 生成 100,000）；原有 Demo 课程/学员/证书/审计未被删除或修改；West 仍为 1 张证书，且无生成学员/enrollment/证书/审计。
-  - 因课程目录全局共享，Bob 的 `GET /api/courses` 也能看到 `Load Course 001` … `Load Course 100`；这属于预期行为，不改变 West 的学员/证书数据。
+  - `loadtest.db` 中 East 总证书数 = 100,001（该库默认 1 + 生成 100,000）；原有 Demo 课程/学员/证书/审计未被删除或修改；West 仍为 1 张证书，且无生成学员/enrollment/证书/审计。
+  - 原 `back-end/app.db` 与运行前完全一致，仍只有默认 Demo 数据（无 `Load Course` / `Load Learner` / `LOAD-` 数据）。
+  - 因课程目录全局共享，Bob 的 `GET /api/courses`（连接 `loadtest.db` 时）也能看到 `Load Course 001` … `Load Course 100`；这属于预期行为，不改变 West 的学员/证书数据。
   - 默认启动流程不会自动运行生成脚本（对照 GEN-01）。
 
 ### GEN-03 重复运行生成脚本不重复生成
 
-- **Precondition**：已完成 GEN-02（East 生成证书 100,000 张，总证书 100,001 张）。
+- **Precondition**：已完成 GEN-02（`back-end/loadtest.db` 中 East 生成证书 100,000 张，总证书 100,001 张）；记录 `back-end/app.db` 的校验和。
 - **Steps**：
   1. 以相同参数再次运行生成脚本。
-  2. 查询 East 生成证书数、总证书数、serial 唯一性及 Demo 数据。
+  2. 查询 `back-end/loadtest.db` 中 East 生成证书数、总证书数、serial 唯一性及 Demo 数据，并检查 `back-end/app.db` 校验和。
 - **Expected**：
-  - 脚本成功退出；East 生成证书数仍为 100,000（不是 200,000），总证书数仍为 100,001。
+  - 脚本成功退出；`loadtest.db` 中 East 生成证书数仍为 100,000（不是 200,000），总证书数仍为 100,001。
   - 全局生成课程仍为 100 门且无重复标题；`LOAD-` 前缀编号无重复；Demo 证书/课程/学员仍在；West 的学员/enrollment/证书/审计仍未变化。
   - 生成数据分布（10 个日期、100 门课程、1000 名同名学员）保持一致。
+  - `back-end/app.db` 未被修改（校验和不变）。
 
 ### A6-01 10 万行导出两次与并列顺序稳定（A6）
 
-- **Precondition**：已完成 GEN-02（East 有 100,000 条 `Load Learner` 生成证书 + 1 条 Demo 证书）；Alice token 有效。选择 `search=Load Learner`（仅匹配生成学员，共 100,000 行），`sort=issue_date&order=asc`（10 个日期，存在大量等值行，并列按 id 升序）。
+- **Precondition**：已完成 GEN-02；通过 `.\start.cmd --db back-end\loadtest.db` 启动应用，`loadtest.db` 中 East 有 100,000 条 `Load Learner` 生成证书 + 1 条 Demo 证书；Alice token 有效。选择 `search=Load Learner`（仅匹配生成学员，共 100,000 行），`sort=issue_date&order=asc`（10 个日期，存在大量等值行，并列按 id 升序）。
 - **Steps**：
   1. 记录开始时间，Alice 请求 `GET /api/certificates/export?search=Load%20Learner&sort=issue_date&order=asc`，完整接收并保存 CSV1，记录耗时。
   2. 相同参数再次导出，保存 CSV2，记录耗时。
@@ -413,7 +417,7 @@
 
 ### A6-02 导出进行中列表请求成功（A6）
 
-- **Precondition**：已完成 GEN-02；Alice token 有效；启动一个与 A6-01 相同的 10 万行导出请求（在独立线程/客户端连接中，读取响应流并保持到完成）。
+- **Precondition**：已完成 GEN-02；应用以 `--db back-end\loadtest.db` 启动且 Alice token 有效；启动一个与 A6-01 相同的 10 万行导出请求（在独立线程/客户端连接中，读取响应流并保持到完成）。
 - **Steps**：
   1. 发起 `GET /api/certificates/export?search=Load%20Learner&sort=issue_date&order=asc`，在收到响应头/开始接收流后（例如等待 0.2–0.5 秒，确保导出尚未完成，或使用慢速读取）保持导出进行中。
   2. 在导出尚未完成期间，由另一个连接请求 `GET /api/certificates?page=1&page_size=20&sort=issue_date&order=asc`（Alice token）。
@@ -422,6 +426,17 @@
   - 导出进行期间列表请求返回 `200` 且为合法 JSON（含 `items`、`total` 等字段），请求成功，不出现 500、数据库 locked 或长时间阻塞。
   - 导出仍正常完成，耗时 ≤60 秒，CSV 数据正确（可由 A6-01 同步验证）；两者互不破坏。
   - 列表请求在导出期间可正常返回（不要求与导出串行）。
+
+### GEN-04 通过 `--db` 指定独立数据库并由应用访问
+
+- **Precondition**：`back-end/app.db` 为 fresh seed 并记录其校验和；`back-end/custom-loadtest.db` 不存在。
+- **Steps**：
+  1. 运行 `.\generate-100k.cmd --db back-end\custom-loadtest.db --count 5`。
+  2. 检查 `back-end/custom-loadtest.db` 已创建，包含 5 张 East 生成证书和默认 Demo 数据；检查 `back-end/app.db` 校验和不变。
+  3. 以 `.\start.cmd --db back-end\custom-loadtest.db`（或 `back-end\.venv\Scripts\python.exe back-end\app.py --db back-end\custom-loadtest.db`）启动应用，使用 Alice 调用 `GET /api/certificates`。
+- **Expected**：
+  - 生成脚本成功，输出 `db_path=...\back-end\custom-loadtest.db`；指定库中生成证书数为 5，`back-end/app.db` 未被修改。
+  - 应用连接到指定库：Alice 列表可见 5 张 `LOAD-E-` 生成证书及 Demo 证书；West 数据仍为默认 Demo；未传 `--db` 时应用仍使用默认 `back-end/app.db`。
 
 ---
 

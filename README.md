@@ -7,7 +7,9 @@ interview assessment.
 ## Technology choices
 
 - **Backend:** Python 3 + Flask, served by Waitress.
-- **Persistence:** SQLite (disk database, WAL mode).
+- **Persistence:** SQLite (disk database, WAL mode). The default database
+  `back-end/app.db` is included in the repository; if it is missing, the app
+  recreates and seeds it on first start.
 - **Frontend:** Vue 3 without a build step. The production Vue global build is
   vendored at `front-end/vendor/vue.global.prod.js`; Flask serves the static
   files, so no Node.js or frontend toolchain is required.
@@ -41,7 +43,8 @@ The script:
 1. uses `back-end\.venv\Scripts\python.exe` (creating the virtual environment
    and installing `back-end\requirements.txt` if needed),
 2. starts the Flask app with Waitress,
-3. initializes `back-end/app.db` with the demo dataset on first start.
+3. uses `back-end/app.db` (included in the repository; seeded automatically if
+   it is missing).
 
 Then open <http://127.0.0.1:5000>. Pick an actor in the top-right selector.
 
@@ -52,10 +55,19 @@ Configuration can be overridden with environment variables:
 - `THREADS` (default `8`)
 - `OCEAN_AI_DB_PATH` (default `back-end/app.db`)
 
-Equivalent direct command when the environment is already set up:
+The database can also be selected per invocation with `--db`. It takes
+precedence over `OCEAN_AI_DB_PATH`, and extra arguments passed to `start.cmd`
+are forwarded to `back-end/app.py`:
+
+```powershell
+.\start.cmd --db back-end\loadtest.db
+```
+
+Equivalent direct commands when the environment is already set up:
 
 ```powershell
 .\back-end\.venv\Scripts\python.exe back-end\app.py
+.\back-end\.venv\Scripts\python.exe back-end\app.py --db back-end\loadtest.db
 ```
 
 ## Verify the application (one command)
@@ -116,22 +128,33 @@ From the repository root, run one command:
 
 The script prepares the backend virtual environment if needed, then runs the
 generator with defaults: tenant `East`, count `100000`, and database
-`back-end/app.db`. The server does not need to be running; if it is already
-running, the generated data is visible on the next request after the command
-finishes. On success the last line reports the generated counts:
+`back-end/loadtest.db`. It does not modify `back-end/app.db`. If
+`back-end/loadtest.db` does not exist, the generator creates it and seeds the
+demo data before adding the generated rows. On success the last line reports
+the generated counts:
 
 ```text
-tenant=East, timezone=Australia/Sydney, courses=100, learners=1000, enrollments=100000, certificates=100000, audit_events=100000, used_utc_times=10, db_path=...\back-end\app.db
+tenant=East, timezone=Australia/Sydney, courses=100, learners=1000, enrollments=100000, certificates=100000, audit_events=100000, used_utc_times=10, db_path=...\back-end\loadtest.db
 ```
 
-After the command exits, start the app with `.\start.cmd` (if it was not
-already running) and open <http://127.0.0.1:5000>.
+To open the generated dataset, start the app against that database:
 
-Optional arguments are forwarded to the generator:
+```powershell
+.\start.cmd --db back-end\loadtest.db
+```
+
+The default `.\start.cmd` continues to use `back-end/app.db` and is not
+affected by the generator. The server does not need to be running during
+generation; if it is already running against `back-end/loadtest.db`, the
+generated data is visible on the next request after the command finishes. Then
+open <http://127.0.0.1:5000>.
+
+Optional arguments are forwarded to the generator (use `--db` to create or
+update a different database):
 
 ```powershell
 .\generate-100k.cmd --tenant West --count 100000
-.\generate-100k.cmd --db back-end\other.db --count 100000
+.\generate-100k.cmd --db back-end\other-loadtest.db --count 100000
 ```
 
 The generator writes to the selected database and only replaces the generated
@@ -145,12 +168,13 @@ generated courses remain in the shared catalog after the first run. Generated
 rows include ties on the sortable fields (`issued_local_date`, course title,
 and learner name).
 
-To exercise A6 in the UI: after generation, open the app, search for `LOAD` or
-sort by `issue_date`/`course_title`, trigger an export twice, and use the list
-while the export is running. `.\verify.cmd` covers the same large-data flows
+To exercise A6 in the UI: after generation, start with
+`.\start.cmd --db back-end\loadtest.db`, open the app, search for `LOAD` or sort
+by `issue_date`/`course_title`, trigger an export twice, and use the list while
+the export is running. `.\verify.cmd` covers the same large-data flows
 automatically. To remove all generated data, stop the server and delete
-`back-end/app.db` with its `-wal`/`-shm` sidecars; the next start reseeds the
-demo data.
+`back-end/loadtest.db` with its `-wal`/`-shm` sidecars; `back-end/app.db` is
+untouched.
 
 ## API summary
 
@@ -203,9 +227,11 @@ flows in the UI are:
   `409` key-conflict behavior.
 - **A5:** the seeded East/West certificates above display the tenant-local
   times and dates; list and CSV use tenant-local issue dates.
-- **A6:** run the generator command, then search/sort and export twice, with a
-  list request during export. The automated test verifies 100k-row exports,
-  matching East rows, stable tie ordering, and a successful concurrent list.
+- **A6:** run the generator command, start with
+  `.\start.cmd --db back-end\loadtest.db`, then search/sort and export twice,
+  with a list request during export. The automated test verifies 100k-row
+  exports, matching East rows, stable tie ordering, and a successful concurrent
+  list.
 - **A7:** open an active certificate, revoke it (confirmation required), and
   repeat; only the first call changes the state and writes a revocation audit
   event.
